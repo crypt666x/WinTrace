@@ -47,21 +47,51 @@ def connections():
             for c in psutil.net_connections(kind='inet')]
 
 
+
 def powershell(script, timeout=40, extra_env=None):
     if not WINDOWS:
         raise RuntimeError('This check requires Windows.')
+
     root = Path(os.environ.get('SystemRoot', r'C:\Windows'))
     exe = root / 'System32' / 'WindowsPowerShell' / 'v1.0' / 'powershell.exe'
-    prefix = "$ErrorActionPreference='Stop'; [Console]::OutputEncoding=[System.Text.UTF8Encoding]::new($false); "
-    result = subprocess.run([str(exe), '-NoLogo', '-NoProfile', '-NonInteractive', '-Command', prefix + script],
-                            capture_output=True, encoding='utf-8', errors='replace', timeout=timeout,
-                            env={**os.environ, **(extra_env or {})}, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+
+    env = {**os.environ, **(extra_env or {})}
+
+    env = {
+        k: v for k, v in env.items()
+        if k.upper() != 'PSMODULEPATH'
+    }
+
+    prefix = (
+        "$ErrorActionPreference='Stop'; "
+        "[Console]::OutputEncoding=[System.Text.UTF8Encoding]::new($false); "
+    )
+
+    result = subprocess.run(
+        [
+            str(exe),
+            '-NoLogo',
+            '-NoProfile',
+            '-NonInteractive',
+            '-Command',
+            prefix + script
+        ],
+        capture_output=True,
+        encoding='utf-8',
+        errors='replace',
+        timeout=timeout,
+        env=env,
+        creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+    )
+
     if result.returncode:
-        raise RuntimeError(result.stderr.strip()[:500] or f'PowerShell exit {result.returncode}')
+        raise RuntimeError(
+            result.stderr.strip()[:2000]
+            or f'PowerShell exit {result.returncode}'
+        )
+
     return result.stdout.strip()
 
-
-def inventory(kind):
     if kind not in PS_SCRIPTS:
         raise ValueError('Unknown inventory category')
     raw = powershell(f'@({PS_SCRIPTS[kind]}) | ConvertTo-Json -Depth 4 -Compress')
