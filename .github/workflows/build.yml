@@ -1,0 +1,46 @@
+name: Windows tests and build
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python -c "import PySide6, pefile"
+      - run: python -m pytest -q
+      - run: python scripts/windows_smoke.py
+      - run: python scripts/screenshots.py
+      - run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name WinTrace --icon "wintrace/assets/wintrace.ico" --add-data "wintrace/assets;wintrace/assets" run.py
+      - name: Smoke-test bundled EXE
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath .\dist\WinTrace.exe -ArgumentList '--smoke-test' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "EXE smoke test failed: $($p.ExitCode)" }
+          (Get-FileHash .\dist\WinTrace.exe -Algorithm SHA256).Hash | Set-Content .\dist\WinTrace.exe.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WinTrace-Windows
+          path: |
+            dist/WinTrace.exe
+            dist/WinTrace.exe.sha256
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WinTrace-Screenshots
+          path: docs/screenshots/*.png
+          if-no-files-found: error
