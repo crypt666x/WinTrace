@@ -101,6 +101,28 @@ def powershell(script, timeout=40, extra_env=None):
     return parsed if isinstance(parsed, list) else [parsed] if isinstance(parsed, dict) else []
 
 
+def inventory(kind):
+    if kind not in PS_SCRIPTS:
+        raise ValueError('Unknown inventory category')
+
+    raw = powershell(
+        f'@({PS_SCRIPTS[kind]}) | ConvertTo-Json -Depth 4 -Compress'
+    )
+
+    if not raw:
+        return []
+
+    parsed = json.loads(raw)
+
+    if isinstance(parsed, list):
+        return parsed
+    if isinstance(parsed, dict):
+        return [parsed]
+
+    return []
+
+
+
 def inspect_file(path):
     p = Path(path).resolve(strict=True)
     if not p.is_file():
