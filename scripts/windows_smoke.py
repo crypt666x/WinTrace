@@ -17,7 +17,9 @@ for name in ('services','drivers','startup','tasks'):
     assert r['sections'][name]['status']=='ok',f'{name} inventory failed on runner'
 p=Path(os.environ['SystemRoot'])/'System32'/'WindowsPowerShell'/'v1.0'/'powershell.exe'
 f=inspect_file(p); assert len(f['sha256'])==64 and f['pe']['status']=='ok'
-assert f['signature']!='Not checked', 'Authenticode check not completed'
+assert f['signature'] != 'Not checked', (
+    f"Authenticode error: {f.get('signature_error', 'No details')}"
+)
 s=live_sample(); assert s['sections']['processes']['status']=='ok'
 with TemporaryDirectory() as d:
     j=Path(d)/'snapshot.json'; h=Path(d)/'report.html'; export_report(r,j); export_html(r,h)
